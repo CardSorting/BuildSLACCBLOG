@@ -57,11 +57,7 @@ kill_timeout = "15s"
   min_machines_running = 1
   max_machines_running = 3
   # Optimized scaling for performance - reduce scale for faster builds
-  hard_limit = 3
-  soft_limit = 1
   force_https = true
-  # Performance optimizations for Fly.io edge network
-  concurrency = "256"
 
   # Aggressive health checks optimized for our fast deployments
   [[http_service.checks]]
@@ -105,40 +101,12 @@ kill_timeout = "15s"
 
 # Performance monitoring and observability - aligned with build optimizations
 [observability]
-  logs = { level = "info", sampling = { rate = 1.0 } }
+  # Logging configuration optimized for performance
+  logs = { level = "info", sampling = { rate = 0.1 } }
+  # Metrics for build and deployment performance tracking
   metrics = { path = "/metrics", port = 9091 }
+  # Tracing with optimized sample rate
   traces = { sample_rate = 0.1 }
-
-  # Performance-focused logging configuration
-  [[observability.logs]]
-    level = "warn"
-    remove = ["request.headers.authorization", "request.headers.cookie"]
-
-  # Build performance metrics
-  [[observability.metrics]]
-    name = "build_duration"
-    type = "histogram"
-    description = "Time spent building the application"
-    labels = ["stage", "success"]
-
-  [[observability.metrics]]
-    name = "deployment_duration"
-    type = "histogram"
-    description = "Time spent deploying the application"
-    labels = ["strategy", "success"]
-
-  # Application performance metrics
-  [[observability.metrics]]
-    name = "memory_usage"
-    type = "gauge"
-    description = "Application memory usage"
-    path = "/api/health"
-
-  [[observability.metrics]]
-    name = "response_time"
-    type = "histogram"
-    description = "Application response time"
-    buckets = [0.1, 0.5, 1.0, 2.0, 5.0]
 
 # Optimized VM configuration based on Next.js build performance optimizations
 # Memory increased to match our 4GB heap optimization
