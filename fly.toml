@@ -34,8 +34,8 @@ kill_timeout = "30s"
 [http_service]
   internal_port = 3000
   processes = ["app"]
-  auto_stop_machines = "stop"
-  auto_start_machines = "restart"
+  auto_stop_machines = true
+  auto_start_machines = true
   min_machines_running = 2  # For high availability
   max_machines_running = 10 # Auto-scaling limit
   force_https = true
