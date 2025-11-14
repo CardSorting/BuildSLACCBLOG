@@ -1,4 +1,4 @@
-import { Access, User } from 'payload/types';
+import { Access, User } from '../types/payload';
 
 type UserWithRoles = User & {
   roles?: string[];

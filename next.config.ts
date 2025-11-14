@@ -4,10 +4,27 @@ const nextConfig: NextConfig = {
   // Enable standalone output for Docker deployment optimization
   output: 'standalone',
 
+  // Build performance optimizations
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production',
+  },
+  experimental: {
+    optimizeCss: true,
+    scrollRestoration: true,
+    typedRoutes: false, // Disable to avoid additional compilation overhead
+  },
+  generateBuildId: async () => {
+    return 'build-' + Date.now()
+  },
+
   // Security and performance optimizations
   poweredByHeader: false,
   compress: true,
   reactStrictMode: true,
+
+  // Build performance optimizations
+  generateEtags: false,
+  trailingSlash: false,
 
   // Image optimization with CDN support
   images: {
@@ -17,39 +34,33 @@ const nextConfig: NextConfig = {
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     minimumCacheTTL: 60,
+    remotePatterns: [],
   },
 
-  // Experimental features for performance
-  experimental: {
-    optimizePackageImports: [
-      '@payloadcms/richtext-lexical',
-      '@payloadcms/db-postgres',
-      '@radix-ui/react-dialog',
-      '@radix-ui/react-dropdown-menu',
-      'lucide-react',
-    ],
-    optimizeCss: true,
-    serverComponentsExternalPackages: ['@prisma/client', '@payloadcms/db-postgres'],
-  },
 
-  // Webpack optimizations for production builds
-  webpack: (config, { isServer }) => {
-    // Optimize bundle splits
-    if (!isServer) {
-      config.optimization.splitChunks.chunks = 'all';
-      config.optimization.splitChunks.cacheGroups = {
-        vendor: {
-          test: /[\\/]node_modules[\\/]/,
-          name: 'vendors',
-          chunks: 'all',
-          priority: 10,
+
+  // Webpack optimizations for production builds (no code splitting as requested)
+  webpack: (config, { isServer, dev }) => {
+    if (!dev) {
+      // Disable code splitting for faster builds
+      config.optimization.splitChunks = false;
+
+      // Enable webpack caching for faster rebuilds
+      config.cache = {
+        type: 'filesystem',
+        buildDependencies: {
+          config: [__filename],
         },
-        payload: {
-          test: /[\\/]node_modules[\\/]@payloadcms[\\/]/,
-          name: 'payload',
-          chunks: 'all',
-          priority: 20,
-        },
+      };
+
+      // Parallel processing
+      config.parallelism = 4;
+
+      // Optimize module resolution
+      config.resolve = {
+        ...config.resolve,
+        symlinks: false,
+        cacheWithContext: false,
       };
     }
 
@@ -62,6 +73,13 @@ const nextConfig: NextConfig = {
       child_process: false,
       tls: false,
     };
+
+    // Additional performance optimizations
+    if (!isServer) {
+      config.performance = {
+        hints: false, // Disable bundle size warnings
+      };
+    }
 
     return config;
   },

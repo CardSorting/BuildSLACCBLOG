@@ -1,4 +1,4 @@
-import { CollectionConfig, User } from 'payload/types';
+import { CollectionConfig, User } from '../../types/payload';
 import { isAdmin, isAdminOrSelf, isEditorOrAdmin } from '../access';
 
 type UserWithId = User & {

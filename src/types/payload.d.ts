@@ -1,64 +1,28 @@
-declare module 'payload/types' {
-  export interface CollectionConfig {
-    slug: string;
-    auth?: boolean | {
-      forgotPassword?: {
-        generateEmailHTML: (args: { req: any; token: string; user: any }) => string;
-      };
-    };
-    access?: {
-      create?: any;
-      read?: any;
-      update?: any;
-      delete?: any;
-    };
-    fields: any[];
-    timestamps?: boolean;
-  }
+// Extended Payload types for our blog application
+export type {
+  CollectionConfig,
+  Field,
+  Access,
+  User,
+  PayloadRequest,
+} from 'payload/types';
 
-  export interface Access {
-    (args: { req: { user: any } }): boolean | Record<string, any>;
-  }
+export type { Config as PayloadConfig } from 'payload/config';
 
-  export interface User {
-    id: string;
-    email: string;
-    roles?: string[];
-    [key: string]: any;
-  }
+export { buildConfig } from 'payload/config';
 
-  export type AccessControl = (args: { req: { user: User | null } }) => boolean | Record<string, any>;
+// Custom types for our application
+export interface UserWithRoles extends User {
+  roles?: string[];
+  id?: string | number;
 }
 
-declare module 'payload/config' {
-  import { CollectionConfig } from 'payload/types';
-  
-  export interface Config {
-    serverURL?: string;
-    admin: {
-      user: string;
-      bundler: any;
-      meta?: {
-        titleSuffix?: string;
-        favicon?: string;
-        ogImage?: string;
-      };
-    };
-    editor: any;
-    collections: CollectionConfig[];
-    globals: any[];
-    typescript?: {
-      outputFile: string;
-    };
-    graphQL?: {
-      schemaOutputFile: string;
-    };
-    plugins: any[];
-    db: any;
-    secret: string;
-    cors?: string[];
-    csrf?: string[];
-  }
-
-  export function buildConfig(config: Config): Config;
+export interface BlogField extends Field {
+  name: string;
+  type: string;
+  required?: boolean;
+  defaultValue?: unknown;
+  admin?: Record<string, unknown>;
+  relationTo?: string;
+  hasMany?: boolean;
 }

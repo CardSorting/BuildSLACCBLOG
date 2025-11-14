@@ -1,12 +1,99 @@
-# Prevent local-only files from bloating the build context
+# Dependencies and package managers
 node_modules
+.pnpm-store
+.pnpm-debug.log*
+.yarn-integrity
+package-lock.json
+yarn.lock
+
+# Next.js build outputs (will be generated)
 .next
+out
+dist
+.next
+
+# Environment files (only example file needed)
+.env*
+!.env.example
+
+# Version control
 .git
 .gitignore
-.env*
-Dockerfile.fly* 
+
+# IDE and editors
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Logs and debugging
 *.log
 npm-debug.log*
-pnpm-debug.log*
 yarn-debug.log*
-yarn-error.log*
+.nx-cache
+
+# Test files and coverage
+coverage
+.nyc_output
+*.test.*
+*.spec.*
+__tests__
+**/test/
+**/tests/
+
+# Development tools
+.eslintcache
+.prettierrc*
+.stylelint*
+
+# TypeScript
+*.tsbuildinfo
+.tscache
+
+# Build artifacts
+build
+dist
+
+# Cache directories
+.cache
+.parcel-cache
+.rpt2_cache/
+.rts2_cache_*
+
+# Documentation
+README.md
+*.md
+docs/
+
+# CI/CD
+.github
+.gitlab-ci.yml
+.travis.yml
+.circleci
+Jenkinsfile
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+prisma/migrations/
+
+# Temporary and backup files
+tmp
+temp
+*.bak
+*.backup
+
+# Deployment files (not needed in image)
+fly.toml
+.fly
+Dockerfile
+.dockerignore
+
+# Monitoring and analytics (not needed in build)
+.sentryclirc

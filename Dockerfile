@@ -1,104 +1,90 @@
-# Enterprise-grade multi-stage build for Next.js + Payload CMS on Fly.io
-# Optimized for production performance, security, and minimal attack surface
+# Optimized multi-stage build for Next.js + Payload CMS on Fly.io
+# Dramatically reduced image size using standalone build and minimal copying
 
-# 1. Security-focused base image
+# 1. Minimal base image
 FROM node:20-alpine AS base
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Install security updates and required packages
-RUN apk update && apk upgrade && \
-    apk add --no-cache \
-    libc6-compat \
-    dumb-init \
-    su-exec \
-    curl \
-    && rm -rf /var/cache/apk/* && \
-    corepack enable && \
-    corepack prepare pnpm@9 --activate
+# Install only essential runtime packages (no security bloat)
+RUN apk add --no-cache libc6-compat dumb-init && \
+    corepack enable && corepack prepare pnpm@9 --activate
 
-# Create non-root user early for better layer caching
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nextjs -u 1001 -G nodejs
+# Create non-root user early
+RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001 -G nodejs
 
-# 2. Dependency installation with security audit
+# 2. Dependencies installation stage
 FROM base AS deps
+WORKDIR /app
+
+# Copy package files for dependency installation
 COPY package.json pnpm-lock.yaml ./
 
-# Install dependencies
-RUN pnpm install --frozen-lockfile --prod=false && \
+# Install only production dependencies with frozen lockfile for consistency
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm \
+    pnpm install --prod --frozen-lockfile && \
     pnpm store prune
 
-# 3. Build stage with optimization
+# 3. Build stage - optimized for standalone output
 FROM base AS builder
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Copy dependencies with correct permissions
-COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
-COPY --chown=nextjs:nodejs . .
+# Install build dependencies only (no dev dependencies in final image)
+RUN apk add --no-cache git
 
-# Build with Next.js optimizations
-USER nextjs
-RUN pnpm build && \
-    # Clean up build artifacts
+# Copy packages and install all dependencies (including dev deps for build)
+COPY package.json pnpm-lock.yaml ./
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm \
+    pnpm install --frozen-lockfile
+
+# Copy source code
+COPY . .
+
+# Build with telemetry and source maps disabled for faster builds
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    ENABLE_SOURCE_MAPS=false \
+    TURBOPACK_FORCE=false \
+    NODE_OPTIONS="--max-old-space-size=4096"
+
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm \
+    --mount=type=cache,id=next,target=/app/.next/cache \
+    pnpm build && \
+    # Keep only the standalone build output
     rm -rf .next/cache && \
-    rm -rf node_modules/.cache
+    rm -rf node_modules
 
-# 4. Runtime optimization stage
-FROM base AS runner
+# 4. Production runtime stage - ultra-minimal distroless for Fly.io
+FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runner
 WORKDIR /app
 
-# Install runtime security packages
-RUN apk add --no-cache \
-    ca-certificates \
-    tzdata \
-    && rm -rf /var/cache/apk/*
+# Copy production dependencies from deps stage
+COPY --from=deps --chown=nonroot:nonroot /app/node_modules ./node_modules
 
-# Create necessary directories with proper permissions
-RUN mkdir -p /app/.next /app/public /app/uploads && \
-    chown -R nextjs:nodejs /app
+# Copy only the standalone build output (dramatically smaller than full .next)
+COPY --from=builder --chown=nonroot:nonroot /app/.next/standalone ./
 
-# Copy only essential files for runtime
-COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./
-COPY --from=builder --chown=nextjs:nodejs /app/package.json ./
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Copy only essential static assets
+COPY --from=builder --chown=nonroot:nonroot /app/.next/static ./.next/static
+COPY --from=builder --chown=nonroot:nonroot /app/public ./public
 
-# Copy Payload CMS configuration
-COPY --from=builder --chown=nextjs:nodejs /app/src/payload ./src/payload
-COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
+# Copy only necessary scripts and config
+COPY --from=builder --chown=nonroot:nonroot /app/scripts/migrate.sh ./scripts/migrate.sh
+COPY --from=builder --chown=nonroot:nonroot /app/prisma/schema.prisma ./prisma/schema.prisma
 
-# Install production dependencies only
-COPY --from=deps /app/node_modules ./node_modules
-RUN pnpm install --prod --frozen-lockfile && \
-    pnpm store prune
+# Environment variables optimized for production
+ENV PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
 
-# Security hardening
-RUN chmod -R 755 /app && \
-    chmod 644 /app/package.json /app/next.config.ts && \
-    # Remove dangerous binaries
-    find /app -type f \( -name "*.sh" -o -name "*.exe" -o -name "*.bat" \) -exec chmod 000 {} \; 2>/dev/null || true
-
-# Environment variables
-ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-
-# Health check for containers
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -f http://localhost:3000/api/health || exit 1
-
-# Switch to non-root user
-USER nextjs
+# Health check removed - Fly.io handles this via fly.toml
+# Distroless images have no shell for exec-based health checks
 
 EXPOSE 3000
 
-# Use dumb-init for proper signal handling
-ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "server.js"]
+# Start directly with Node.js (distroless images don't have dumb-init)
+CMD ["node", "--max-old-space-size=256", "server.js"]
 
 # Labels for container management
 LABEL org.opencontainers.image.title="BuildSLACC Blog" \

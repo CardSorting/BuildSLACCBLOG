@@ -1,11 +1,11 @@
-import { CollectionConfig } from 'payload/types';
+import { CollectionConfig, PayloadRequest, User } from '../../types/payload';
 import { isAdmin, isAdminOrSelf } from '../access';
 
 export const Users: CollectionConfig = {
   slug: 'users',
   auth: {
     forgotPassword: {
-      generateEmailHTML: ({ req, token, user }) => {
+      generateEmailHTML: ({ req: _req, token, user: _user }: { req: PayloadRequest; token: string; user: User }) => {
         const resetPasswordURL = `${process.env.NEXT_PUBLIC_SERVER_URL}/reset-password?token=${token}`;
         return `
           <div>

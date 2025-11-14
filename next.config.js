@@ -1,14 +1,20 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    domains: [
-      'localhost',
-      'your-production-domain.com',
-      'images.unsplash.com', // Example for external images
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'localhost',
+      },
+      {
+        protocol: 'https',
+        hostname: 'your-production-domain.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'images.unsplash.com',
+      },
     ],
-  },
-  experimental: {
-    serverActions: true,
   },
   async redirects() {
     return [
@@ -32,8 +38,7 @@ const nextConfig = {
   },
 };
 
-// Injected content via Sentry wizard below
-
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { withSentryConfig } = require("@sentry/nextjs");
 
 module.exports = withSentryConfig(

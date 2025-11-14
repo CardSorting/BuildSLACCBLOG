@@ -21,7 +21,12 @@
     "paths": {
       "@/*": ["./src/*"]
     },
-    "typeRoots": ["./node_modules/@types", "./src/types"]
+    "typeRoots": ["./node_modules/@types", "./src/types"],
+    // Build performance optimizations
+    "skipDefaultLibCheck": true,
+    "assumeChangesOnlyAffectDirectDependencies": true,
+    "disableReferencedProjectLoad": true,
+    "disableSolutionSearching": true,
   },
   "include": [
     "next-env.d.ts",

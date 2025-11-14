@@ -1,26 +1,29 @@
 app = "buildslacc-blog"
 primary_region = "ord"
 kill_signal = "SIGTERM"
-kill_timeout = "30s"
+kill_timeout = "15s"
 
 [build]
   dockerfile = "Dockerfile"
-  # Enable build caching for faster deployments
+  # Optimize for Fly.io builders - disable buildpacks for Docker
   buildpacks = []
 
   [build.args]
+    # Fly.io specific optimizations
     BUILDKIT_INLINE_CACHE = "1"
+    DOCKER_BUILDKIT = "1"
+    BUILDKIT_PROGRESS = "plain"
+    # Optimize for Fly.io CPU architecture
+    TARGETPLATFORM = "linux/amd64"
 
 [deploy]
-  release_command = "pnpm prisma migrate deploy --schema=./prisma/schema.prisma"
-  strategy = "rolling"
-  # Wait for health checks before marking deployment as successful
-  wait_timeout = "300s"
+  release_command = "./scripts/migrate.sh"
+  strategy = "immediate"
+  # Aggressive timeout reduction while maintaining stability
+  wait_timeout = "90s"
 
-  # Blue-green deployments for zero downtime
-  [deploy.blue_green]
-    enabled = true
-    prefly_commands = ["curl -f http://$PRIMARY_REGION_HOST/api/health || exit 1"]
+  # Disable blue-green for faster deployments (immediate strategy)
+  # Blue-green adds complexity and potential bottlenecks
 
 [env]
   NODE_ENV = "production"
@@ -36,34 +39,23 @@ kill_timeout = "30s"
   processes = ["app"]
   auto_stop_machines = true
   auto_start_machines = true
-  min_machines_running = 2  # For high availability
-  max_machines_running = 10 # Auto-scaling limit
+  min_machines_running = 1
+  max_machines_running = 5
   force_https = true
 
-  # Enhanced health checks
+  # Streamlined health checks for faster deployments
   [[http_service.checks]]
-    grace_period = "30s"
+    grace_period = "5s"
     interval = "30s"
     method = "GET"
-    timeout = "10s"
-    path = "/api/health"
+    timeout = "3s"
+    path = "/api/health/live"
     headers = { "X-Health-Check" = "true" }
 
-    # Restart unhealthy instances immediately
     [http_service.checks.restart_policy]
       max_retries = 3
       delay = "5s"
-      window = "60s"
-
-  # Readiness checks
-  [[http_service.checks]]
-    grace_period = "30s"
-    interval = "10s"
-    method = "GET"
-    timeout = "5s"
-    path = "/api/health"
-    kind = "readiness"
-    headers = { "X-Readiness-Check" = "true" }
+      window = "30s"
 
   # HTTP/2 and performance optimizations
   [[http_service.ports]]
@@ -81,18 +73,11 @@ kill_timeout = "30s"
   port = 9091
   path = "/metrics"
 
-# Optimized VM configuration for Next.js
+# Minimal VM configuration for faster cold starts and optimal Fly.io performance
 [[vm]]
-  memory = "512mb"
+  memory = "256mb"
   cpu_kind = "shared"
   cpus = 1
-
-# Burst capacity for traffic spikes
-[[vm]]
-  memory = "1024mb"
-  cpu_kind = "shared"
-  cpus = 2
-  size = "burst"
 
 # Database proxy for connection multiplexing
 [[proxy]]

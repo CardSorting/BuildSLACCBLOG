@@ -10,11 +10,11 @@ try {
   prisma = new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
-} catch (error) {
+} catch (_error) {
   console.warn('Prisma client not available, database checks will be skipped');
 }
 
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   const startTime = Date.now();
 
   try {

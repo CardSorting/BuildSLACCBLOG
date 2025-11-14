@@ -1,4 +1,4 @@
-import { CollectionConfig } from 'payload/types';
+import { CollectionConfig } from '../../types/payload';
 
 export const Pages: CollectionConfig = {
   slug: 'pages',

@@ -2,7 +2,7 @@ import { webpackBundler } from '@payloadcms/bundler-webpack';
 import { postgresAdapter } from '@payloadcms/db-postgres';
 import { lexicalEditor } from '@payloadcms/richtext-lexical';
 import path from 'path';
-import { buildConfig } from 'payload/config';
+import { buildConfig } from '../types/payload';
 import { fileURLToPath } from 'url';
 
 const filename = fileURLToPath(import.meta.url);
