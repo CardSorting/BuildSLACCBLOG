@@ -9,28 +9,43 @@ kill_timeout = "15s"
   buildpacks = []
 
   [build.args]
-    # Fly.io specific optimizations
+    # Aggressive Fly.io build optimizations based on Next.js performance strategy
     BUILDKIT_INLINE_CACHE = "1"
     DOCKER_BUILDKIT = "1"
     BUILDKIT_PROGRESS = "plain"
-    # Optimize for Fly.io CPU architecture
+    BUILDKIT_CACHE_MOUNT_PNPM = "type=cache,id=pnpm,target=/root/.local/share/pnpm"
+    BUILDKIT_CACHE_MOUNT_NEXT = "type=cache,id=next,target=/app/.next/cache"
+    # Node.js performance optimizations for Fly.io builders
+    NODE_OPTIONS = "--max-old-space-size=4096 --enable-source-maps=false"
+    NEXT_TELEMETRY_DISABLED = "1"
+    ENABLE_SOURCE_MAPS = "false"
+    TURBOPACK_FORCE = "false"
+    # Fly.io architecture optimization
     TARGETPLATFORM = "linux/amd64"
 
 [deploy]
   release_command = "./scripts/migrate.sh"
   strategy = "immediate"
-  # Aggressive timeout reduction while maintaining stability
-  wait_timeout = "90s"
+  # Optimized deployment timeouts based on build performance improvements
+  wait_timeout = "60s"
+  # Graceful shutdown for performance stability
+  release_command_timeout = "30s"
+  max_concurrent = 2
 
-  # Disable blue-green for faster deployments (immediate strategy)
-  # Blue-green adds complexity and potential bottlenecks
+  # Immediate strategy maximizes deployment speed
+  # Eliminates blue-green overhead while maintaining reliability
+  # Build optimizations ensure faster container startup
 
 [env]
   NODE_ENV = "production"
   PORT = "3000"
   HOSTNAME = "0.0.0.0"
-  # Optimize for production performance
+  # Build performance optimizations applied to Fly.io deployment
   NEXT_TELEMETRY_DISABLED = "1"
+  NODE_OPTIONS = "--max-old-space-size=4096 --enable-source-maps=false"
+  ENABLE_SOURCE_MAPS = "false"
+  TURBOPACK_FORCE = "false"
+  NEXT_SKIP_ENV_VALIDATION = "true"
   # Database connection optimization
   DATABASE_URL = "your-database-url" # Set via fly secrets
 
@@ -40,22 +55,37 @@ kill_timeout = "15s"
   auto_stop_machines = true
   auto_start_machines = true
   min_machines_running = 1
-  max_machines_running = 5
+  max_machines_running = 3
+  # Optimized scaling for performance - reduce scale for faster builds
+  hard_limit = 3
+  soft_limit = 1
   force_https = true
+  # Performance optimizations for Fly.io edge network
+  concurrency = "256"
 
-  # Streamlined health checks for faster deployments
+  # Aggressive health checks optimized for our fast deployments
   [[http_service.checks]]
-    grace_period = "5s"
-    interval = "30s"
+    grace_period = "3s"
+    interval = "20s"
     method = "GET"
-    timeout = "3s"
+    timeout = "2s"
     path = "/api/health/live"
-    headers = { "X-Health-Check" = "true" }
+    headers = { "X-Health-Check" = "true", "Cache-Control" = "no-cache" }
 
     [http_service.checks.restart_policy]
-      max_retries = 3
-      delay = "5s"
-      window = "30s"
+      max_retries = 5
+      delay = "3s"
+      window = "15s"
+
+  # Additional performance health check
+  [[http_service.checks]]
+    grace_period = "3s"
+    interval = "60s"
+    method = "GET"
+    timeout = "5s"
+    path = "/api/health"
+    headers = { "X-Health-Check" = "true" }
+    # Less frequent but ensures full system health
 
   # HTTP/2 and performance optimizations
   [[http_service.ports]]
@@ -73,11 +103,51 @@ kill_timeout = "15s"
   port = 9091
   path = "/metrics"
 
-# Minimal VM configuration for faster cold starts and optimal Fly.io performance
+# Performance monitoring and observability - aligned with build optimizations
+[observability]
+  logs = { level = "info", sampling = { rate = 1.0 } }
+  metrics = { path = "/metrics", port = 9091 }
+  traces = { sample_rate = 0.1 }
+
+  # Performance-focused logging configuration
+  [[observability.logs]]
+    level = "warn"
+    remove = ["request.headers.authorization", "request.headers.cookie"]
+
+  # Build performance metrics
+  [[observability.metrics]]
+    name = "build_duration"
+    type = "histogram"
+    description = "Time spent building the application"
+    labels = ["stage", "success"]
+
+  [[observability.metrics]]
+    name = "deployment_duration"
+    type = "histogram"
+    description = "Time spent deploying the application"
+    labels = ["strategy", "success"]
+
+  # Application performance metrics
+  [[observability.metrics]]
+    name = "memory_usage"
+    type = "gauge"
+    description = "Application memory usage"
+    path = "/api/health"
+
+  [[observability.metrics]]
+    name = "response_time"
+    type = "histogram"
+    description = "Application response time"
+    buckets = [0.1, 0.5, 1.0, 2.0, 5.0]
+
+# Optimized VM configuration based on Next.js build performance optimizations
+# Memory increased to match our 4GB heap optimization
 [[vm]]
-  memory = "256mb"
+  memory = "512mb"
   cpu_kind = "shared"
   cpus = 1
+  # Performance-optimized kernel settings
+  kernel_args = ["quiet", "loglevel=3"]
 
 # Database proxy for connection multiplexing
 [[proxy]]

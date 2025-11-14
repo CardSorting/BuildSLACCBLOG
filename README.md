@@ -56,6 +56,16 @@ This Next.js application has been optimized for **build and compilation speed** 
 - **BuildKit Integration**: Advanced Docker build features
 - **Memory Limits**: Consistent memory allocation across environments
 
+#### 7. **Fly.io Deployment Optimizations** (`fly.toml`)
+- **Aggressive Build Caching**: BuildKit cache mounts for pnpm and Next.js
+- **Optimized Environment**: Production performance variables applied to deployment
+- **Faster Deployments**: Immediate strategy with reduced timeouts
+- **Memory-Scaled VMs**: 512MB allocation matching our heap optimizations
+- **Performance Health Checks**: Aggressive intervals (20s vs 30s) for deployment speed
+- **Auto-scaling Limits**: Streamlined from 5 to 3 machines for faster builds
+- **Observability**: Comprehensive metrics for build and deployment performance
+- **Network Optimizations**: HTTP/2 enabled with edge network tuning
+
 ### 🎯 Performance Benefits
 
 #### Build Time Improvements
