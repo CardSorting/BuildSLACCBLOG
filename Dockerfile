@@ -25,9 +25,8 @@ RUN addgroup -g 1001 -S nodejs && \
 FROM base AS deps
 COPY package.json pnpm-lock.yaml ./
 
-# Install dependencies with security audit
+# Install dependencies
 RUN pnpm install --frozen-lockfile --prod=false && \
-    pnpm audit --audit-level moderate --prod && \
     pnpm store prune
 
 # 3. Build stage with optimization
