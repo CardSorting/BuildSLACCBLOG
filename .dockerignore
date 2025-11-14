@@ -1,0 +1,12 @@
+# Prevent local-only files from bloating the build context
+node_modules
+.next
+.git
+.gitignore
+.env*
+Dockerfile.fly* 
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*

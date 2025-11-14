@@ -1,0 +1,123 @@
+app = "buildslacc-blog"
+primary_region = "ord"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+  # Enable build caching for faster deployments
+  buildpacks = []
+
+  [build.args]
+    BUILDKIT_INLINE_CACHE = "1"
+
+[deploy]
+  release_command = "pnpm prisma migrate deploy --schema=./prisma/schema.prisma"
+  strategy = "rolling"
+  # Wait for health checks before marking deployment as successful
+  wait_timeout = "300s"
+
+  # Blue-green deployments for zero downtime
+  [deploy.blue_green]
+    enabled = true
+    prefly_commands = ["curl -f http://$PRIMARY_REGION_HOST/api/health || exit 1"]
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  HOSTNAME = "0.0.0.0"
+  # Optimize for production performance
+  NEXT_TELEMETRY_DISABLED = "1"
+  # Database connection optimization
+  DATABASE_URL = "your-database-url" # Set via fly secrets
+
+[http_service]
+  internal_port = 3000
+  processes = ["app"]
+  auto_stop_machines = "stop"
+  auto_start_machines = "restart"
+  min_machines_running = 2  # For high availability
+  max_machines_running = 10 # Auto-scaling limit
+  force_https = true
+
+  # Enhanced health checks
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    timeout = "10s"
+    path = "/api/health"
+    headers = { "X-Health-Check" = "true" }
+
+    # Restart unhealthy instances immediately
+    [http_service.checks.restart_policy]
+      max_retries = 3
+      delay = "5s"
+      window = "60s"
+
+  # Readiness checks
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "10s"
+    method = "GET"
+    timeout = "5s"
+    path = "/api/health"
+    kind = "readiness"
+    headers = { "X-Readiness-Check" = "true" }
+
+  # HTTP/2 and performance optimizations
+  [[http_service.ports]]
+    handlers = ["http", "tls", "h2c"]
+    h2c_enabled = true
+    port = 443
+    force_https = true
+
+  # IPv6 support
+  [[http_service.ports]]
+    handlers = ["http"]
+    port = 80
+
+[metrics]
+  port = 9091
+  path = "/metrics"
+
+# Optimized VM configuration for Next.js
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+
+# Burst capacity for traffic spikes
+[[vm]]
+  memory = "1024mb"
+  cpu_kind = "shared"
+  cpus = 2
+  size = "burst"
+
+# Database proxy for connection multiplexing
+[[proxy]]
+  name = "database"
+  edge_port = 5432
+  target_port = 5432
+  protocol = "tcp"
+
+# Redis proxy if needed in future
+[[proxy]]
+  name = "redis"
+  edge_port = 6379
+  target_port = 6379
+  protocol = "tcp"
+
+# Health monitoring webhooks
+[checks]
+  [checks.database]
+    type = "http"
+    method = "GET"
+    url = "http://localhost:3000/api/health"
+    interval = "30s"
+    timeout = "10s"
+
+    [checks.database.restart_policy]
+      max_retries = 3
+      delay = "10s"
+      window = "2m"
