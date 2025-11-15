@@ -42,39 +42,55 @@ interface PostData {
   tags?: TagData[]
 }
 
-// Server-side data fetching for ISR
-async function getPosts(limit = 12, page = 1) {
-  const payload = await getPayloadClient()
+// Server-side data fetching for ISR with optimized queries
+async function getPosts(limit = 12, page = 1, category?: string, tag?: string, search?: string) {
+  const payload = await import('@/lib/payload/client').then(m => m.payload)
 
-  return await payload.find({
-    collection: 'posts',
-    where: {
-      status: { equals: 'published' },
-      publishedAt: { less_than_equal: new Date().toISOString() },
-    },
+  if (category) {
+    return payload.posts.findAllPublished({
+      where: {
+        categories: { in: [category] }
+      },
+      limit,
+      page,
+      depth: 1, // Reduced depth for list views
+    }) as Promise<{ docs: PostData[], totalDocs: number, totalPages: number, page: number, limit: number }>
+  }
+
+  if (tag) {
+    return payload.posts.findAllPublished({
+      where: {
+        tags: { in: [tag] }
+      },
+      limit,
+      page,
+      depth: 1,
+    }) as Promise<{ docs: PostData[], totalDocs: number, totalPages: number, page: number, limit: number }>
+  }
+
+  if (search) {
+    return payload.posts.search(search, limit) as Promise<{ docs: PostData[], totalDocs: number, totalPages: number, page: number, limit: number }>
+  }
+
+  return payload.posts.findAllPublished({
     limit,
     page,
-    sort: '-publishedAt',
-    depth: 2,
-  })
+    depth: 1, // Reduced depth for list views
+  }) as Promise<{ docs: PostData[], totalDocs: number, totalPages: number, page: number, limit: number }>
 }
 
 async function getCategories() {
-  const payload = await getPayloadClient()
-
-  return await payload.find({
-    collection: 'categories',
+  const payload = await import('@/lib/payload/client').then(m => m.payload)
+  return payload.categories.find({
     sort: 'name',
-  })
+  }) as Promise<{ docs: CategoryData[], totalDocs: number, totalPages: number, page: number, limit: number }>
 }
 
 async function getTags() {
-  const payload = await getPayloadClient()
-
-  return await payload.find({
-    collection: 'tags',
+  const payload = await import('@/lib/payload/client').then(m => m.payload)
+  return payload.tags.find({
     sort: 'name',
-  })
+  }) as Promise<{ docs: TagData[], totalDocs: number, totalPages: number, page: number, limit: number }>
 }
 
 export const metadata: Metadata = {
@@ -87,8 +103,11 @@ export const metadata: Metadata = {
   },
 }
 
-// ISR configuration
-export const revalidate = 3600 // Revalidate every hour
+// Advanced ISR configuration with time-based revalidation
+export const revalidate = 1800 // Revalidate blog index every 30 minutes for fresh content
+
+// Implement fallback rendering for new content not yet statically generated
+export const dynamicParams = true
 
 interface BlogPageProps {
   searchParams: { [key: string]: string | string[] | undefined }
@@ -102,7 +121,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
 
   // Server-side data fetching with ISR
   const [postsResult, categoriesResult, tagsResult] = await Promise.all([
-    getPosts(12, page),
+    getPosts(12, page, category, tag, search),
     getCategories(),
     getTags(),
   ])
