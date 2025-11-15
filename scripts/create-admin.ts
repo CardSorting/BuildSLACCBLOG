@@ -1,89 +1,71 @@
-import { getPayload } from 'payload';
-import type { Payload } from 'payload';
-import payload from 'payload';
+import { PrismaClient } from '@prisma/client';
 import * as dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
-import payloadConfig from '../src/payload/payload.config';
-
-declare global {
-  // eslint-disable-next-line no-var
-  var payload: Payload | null;
-}
-
-// Ensure we don't create multiple instances of Payload
-if (!global.payload) {
-  global.payload = null;
-}
+import bcrypt from 'bcrypt';
 
 // Get directory name in ES module
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load environment variables
+// Load environment variables from multiple possible locations
 dotenv.config({ path: path.resolve(__dirname, '../.env.local') });
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const createAdmin = async () => {
-  // Initialize Payload if not already initialized
-  if (!global.payload) {
-    try {
-      global.payload = await getPayload({
-        config: payloadConfig,
-      });
-    } catch (error) {
-      console.error('Failed to initialize Payload:', error);
-      process.exit(1);
-    }
-  }
+  const prisma = new PrismaClient({
+    datasources: {
+      db: {
+        url: process.env.DATABASE_URL,
+      },
+    },
+  });
 
   try {
     // Check if admin already exists
-    const { docs: existingAdmins } = await payload.find({
-      collection: 'users',
+    const adminEmail = process.env.ADMIN_EMAIL || 'admin@example.com';
+    const adminPassword = process.env.ADMIN_PASSWORD || 'changeme123';
+
+    const existingAdmin = await prisma.user.findFirst({
       where: {
-        email: {
-          equals: process.env.ADMIN_EMAIL,
-        },
+        email: adminEmail,
+        role: 'ADMIN',
       },
     });
 
-    if (existingAdmins.length > 0) {
+    if (existingAdmin) {
       console.log('Admin user already exists');
       process.exit(0);
     }
 
-    // Create admin user with proper typing
-    const adminEmail = process.env.ADMIN_EMAIL || 'admin@example.com';
-    const adminPassword = process.env.ADMIN_PASSWORD || 'changeme123';
-    
-    try {
-      await global.payload.create({
-        collection: 'users',
-        data: {
-          email: adminEmail,
-          password: adminPassword,
-          roles: ['admin'],
-        },
-      });
-      
-      console.log('\n✅ Admin user created successfully!');
-      console.log(`🌐 Admin URL: ${process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'}/admin`);
-      console.log(`📧 Email: ${adminEmail}`);
-      console.log(`🔑 Password: ${process.env.ADMIN_PASSWORD ? '********' : adminPassword}`);
-      console.log('\n⚠️  Please change this password after your first login!');
-      console.log('   For security, update the ADMIN_PASSWORD in your .env file.\n');
-    } catch (error) {
-      console.error('❌ Error creating admin user:');
-      if (error instanceof Error) {
-        console.error(error.message);
-      }
-      throw error;
-    }
+    // Hash the password
+    const hashedPassword = await bcrypt.hash(adminPassword, 10);
+
+    // Create admin user
+    const admin = await prisma.user.create({
+      data: {
+        email: adminEmail,
+        password: hashedPassword,
+        name: 'Admin User',
+        role: 'ADMIN',
+        emailVerified: new Date(),
+      },
+    });
+
+    console.log('\n✅ Admin user created successfully!');
+    console.log(`🌐 Admin URL: ${process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'}/admin`);
+    console.log(`📧 Email: ${admin.email}`);
+    console.log(`🔑 Password: ${process.env.ADMIN_PASSWORD ? '********' : adminPassword}`);
+    console.log('\n⚠️  Please change this password after your first login!');
+    console.log('   For security, update the ADMIN_PASSWORD in your .env file.\n');
+
     process.exit(0);
   } catch (error) {
     console.error('Error creating admin user:', error);
     process.exit(1);
+  } finally {
+    await prisma.$disconnect();
   }
 };
 
