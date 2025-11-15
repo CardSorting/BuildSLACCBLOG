@@ -1,110 +1,95 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { CMSMonitor, Logger, HealthMonitor } from '@/lib/monitoring'
 
-// Fly.io Performance Metrics and Analytics
+// GET /api/metrics - Expose monitoring metrics
 export async function GET(request: NextRequest) {
-  const startTime = Date.now()
-
   try {
+    const apiKey = request.headers.get('x-api-key')
+    const expectedKey = process.env.METRICS_API_KEY || 'development-key'
+
+    // Basic API key authentication for metrics endpoint
+    if (process.env.NODE_ENV === 'production' && apiKey !== expectedKey) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
+      )
+    }
+
+    const cmsMetrics = CMSMonitor.getMetrics()
+    const healthStatus = HealthMonitor.getHealthStatus()
+    const overallHealth = HealthMonitor.getOverallHealth()
+
     const metrics = {
       timestamp: new Date().toISOString(),
-      fly: {
-        app: process.env.FLY_APP_NAME || 'unknown',
-        region: process.env.FLY_REGION || 'unknown',
-        machine: {
-          id: process.env.FLY_MACHINE_ID || 'unknown',
-          cpus: process.env.FLY_MACHINE_CPUS || 'unknown',
-          memory: process.env.FLY_MACHINE_MEMORY || 'unknown',
-        },
-        network: {
-          private_ip: process.env.FLY_PRIVATE_IP || 'unknown',
-          public_ip: process.env.FLY_PUBLIC_IP || 'unknown',
-        }
+      environment: process.env.NODE_ENV,
+      cms: cmsMetrics,
+      health: {
+        overall: overallHealth,
+        services: healthStatus,
       },
-      node: {
-        version: process.version,
-        platform: process.platform,
-        architecture: process.arch,
-        uptime: process.uptime(),
-        memory: process.memoryUsage(),
-        cpuUsage: process.cpuUsage(),
-      },
-      performance: {
-        responseTime: 0, // Will be calculated
-        heapUsage: process.memoryUsage().heapUsed / 1024 / 1024, // MB
-        heapTotal: process.memoryUsage().heapTotal / 1024 / 1024, // MB
-        external: process.memoryUsage().external / 1024 / 1024, // MB
-        rss: process.memoryUsage().rss / 1024 / 1024, // MB
-      },
-      blog: {
-        staticPages: 'unknown', // Would be populated with actual static page count
-        isrRevalidationRate: 'unknown', // ISR metrics
-        cacheHitRate: 'unknown', // Application cache metrics
-      }
+      uptime: process.uptime ? Math.floor(process.uptime()) : undefined,
+      memory: typeof process !== 'undefined' ? process.memoryUsage() : undefined,
     }
 
-    // Calculate response time
-    metrics.performance.responseTime = Date.now() - startTime
-
-    // Add performance insights for Fly.io monitoring
-    const performanceInsights = {
-      recommendations: [] as string[],
-    }
-
-    // Memory usage recommendations
-    const memoryUsagePercent = (metrics.node.memory.heapUsed / metrics.node.memory.heapTotal) * 100
-    if (memoryUsagePercent > 80) {
-      performanceInsights.recommendations.push('High memory usage detected - consider optimizing cache size')
-    }
-
-    // Long response times
-    if (metrics.performance.responseTime > 1000) {
-      performanceInsights.recommendations.push('Slow response time - investigate database queries or cache performance')
-    }
-
-    // Add insights to metrics
-    const finalMetrics = { ...metrics, insights: performanceInsights }
-
-    return NextResponse.json(finalMetrics, {
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        'X-Fly-Metrics': 'true',
-        'X-Fly-Region': metrics.fly.region,
-        'X-Response-Time': `${metrics.performance.responseTime}ms`,
-        'Server-Timing': `metrics;desc="generated in ${metrics.performance.responseTime}ms"`,
-      },
+    Logger.info('Metrics endpoint accessed', {
+      userAgent: request.headers.get('user-agent'),
+      ip: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip'),
     })
 
+    return NextResponse.json(metrics)
   } catch (error) {
-    console.error('Metrics endpoint error:', error)
+    Logger.error('Failed to generate metrics', error as Error)
 
-    return NextResponse.json({
-      error: 'Failed to generate metrics',
-      timestamp: new Date().toISOString(),
-      fly: {
-        app: process.env.FLY_APP_NAME || 'unknown',
-        region: process.env.FLY_REGION || 'unknown',
-      }
-    }, {
-      status: 500,
-      headers: {
-        'Cache-Control': 'no-cache',
-        'X-Fly-Metrics-Error': 'true',
-      }
-    })
+    return NextResponse.json(
+      {
+        error: 'Failed to generate metrics',
+        timestamp: new Date().toISOString(),
+      },
+      { status: 500 }
+    )
   }
 }
 
-// CORS support for monitoring tools
-export async function OPTIONS(request: NextRequest) {
-  return new NextResponse(null, {
-    status: 200,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Max-Age': '86400',
-      'X-Fly-Metrics-CORS': 'enabled',
-    },
-  })
+// POST /api/metrics/log - Log custom metrics/events
+export async function POST(request: NextRequest) {
+  try {
+    const apiKey = request.headers.get('x-api-key')
+    const expectedKey = process.env.METRICS_API_KEY || 'development-key'
+
+    if (process.env.NODE_ENV === 'production' && apiKey !== expectedKey) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
+      )
+    }
+
+    const body = await request.json()
+    const { event, data, level = 'info' } = body
+
+    if (!event || typeof event !== 'string') {
+      return NextResponse.json(
+        { error: 'Event name is required and must be a string' },
+        { status: 400 }
+      )
+    }
+
+    // Log the custom event
+    Logger[level as 'info' | 'warn' | 'error' | 'debug'](`Custom event: ${event}`, data)
+
+    return NextResponse.json({
+      success: true,
+      event,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (error) {
+    Logger.error('Failed to log custom metric', error as Error)
+
+    return NextResponse.json(
+      {
+        error: 'Failed to log metric',
+        timestamp: new Date().toISOString(),
+      },
+      { status: 500 }
+    )
+  }
 }

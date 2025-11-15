@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { payload } from '@/lib/payload/client'
 
 // RSS feed configuration
@@ -25,7 +25,7 @@ interface RichTextBlock {
   children?: Array<{ text: string }>
 }
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     // Fetch published posts with full content for RSS
     const result = await payload.posts.findAllPublished({

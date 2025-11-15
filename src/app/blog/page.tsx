@@ -3,7 +3,7 @@ import { Metadata } from 'next'
 import { PostCard } from '@/components/blog/post-card'
 import { BlogLayout } from '@/components/blog/blog-layout'
 import { BlogIndexClient } from '@/components/blog/blog-index-client'
-import { getPayloadClient } from '@/lib/payload/client'
+
 import { Pagination } from '@/components/blog/pagination'
 
 // Type definitions for payload data

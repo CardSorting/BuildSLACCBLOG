@@ -1,93 +1,150 @@
-import { NextRequest, NextResponse } from 'next/server'
-import type { NextFetchEvent } from 'next/server'
+import { NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 
-// Fly.io Global Edge Optimizations Middleware
-export function middleware(request: NextRequest, event: NextFetchEvent) {
-  const response = NextResponse.next()
+// Simple rate limiting with in-memory storage
+// In production, consider using Redis or similar
+const rateLimiting = new Map<string, { count: number; resetTime: number }>()
 
-  // Get user region from Fly.io headers
-  const userRegion = request.headers.get('fly-client-ip') ||
-                    request.headers.get('x-forwarded-for') ||
-                    request.headers.get('cf-ray') ||
-                    'unknown'
+const RATE_LIMIT_REQUESTS = 100 // requests per window
+const RATE_LIMIT_WINDOW = 60 * 1000 // 1 minute in milliseconds
+const BLOCK_DURATION = 15 * 60 * 1000 // 15 minutes
 
-  // Fly.io specific security headers optimized for global deployment
-  const securityHeaders = {
-    'X-Frame-Options': 'DENY',
-    'X-Content-Type-Options': 'nosniff',
-    'X-XSS-Protection': '1; mode=block',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    // Fly.io specific headers for global edge optimization
-    'X-Fly-Region': userRegion,
-    'X-Fly-App': process.env.FLY_APP_NAME || 'unknown',
-    'Vary': 'Accept-Encoding, User-Agent',
-    // HSTS for Fly.io HTTPS
-    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
-  }
-
-  // Apply security headers
-  Object.entries(securityHeaders).forEach(([key, value]) => {
-    response.headers.set(key, value)
-  })
-
-  // Enhanced caching for Fly.io global CDN
+// Enhanced security middleware
+export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const userAgent = request.headers.get('user-agent') || ''
+  const ip = request.headers.get('x-forwarded-for') ||
+             request.headers.get('x-real-ip') ||
+             'unknown'
 
-  // Blog posts - cache heavily on Fly.io edge
-  if (pathname.startsWith('/blog/') && pathname !== '/blog') {
-    response.headers.set(
-      'Cache-Control',
-      'public, s-maxage=3600, stale-while-revalidate=7200, max-age=1800'
-    )
-    response.headers.set('CDN-Cache-Control', 'max-age=3600')
-    response.headers.set('Vercel-CDN-Cache-Control', 'max-age=3600')
+  // Skip rate limiting for static assets
+  if (pathname.startsWith('/_next/') ||
+      pathname.startsWith('/public/') ||
+      pathname.endsWith('.ico') ||
+      pathname.endsWith('.png') ||
+      pathname.endsWith('.jpg') ||
+      pathname.endsWith('.jpeg') ||
+      pathname.endsWith('.gif') ||
+      pathname.endsWith('.svg') ||
+      pathname.endsWith('.webp')) {
+    return NextResponse.next()
   }
 
-  // Static assets - very long cache
-  if (pathname.startsWith('/_next/static/') || pathname.match(/\.(css|js|ico|png|jpg|jpeg|gif|svg|woff|woff2)$/)) {
-    response.headers.set(
-      'Cache-Control',
-      'public, max-age=31536000, s-maxage=31536000, immutable'
-    )
-    response.headers.set('CDN-Cache-Control', 'max-age=31536000')
-  }
+  // Enhanced bot detection
+  const suspiciousPatterns = [
+    /(bot|crawler|spider|scraper)/i,
+    /python/i,
+    /curl/i,
+    /wget/i,
+    /(sqlmap|nikto|nmap)/i,
+    /masscan/i,
+    /dirbuster/i,
+    /gobuster/i,
+    /burpsuite/i,
+    /postman/i,
+  ]
 
-  // API routes - shorter cache for dynamic content
-  if (pathname.startsWith('/api/')) {
-    // Don't cache API routes that shouldn't be cached
-    if (!pathname.includes('/revalidate') && !pathname.includes('/preview') && !pathname.includes('/health')) {
-      response.headers.set(
-        'Cache-Control',
-        'public, s-maxage=300, stale-while-revalidate=600, max-age=60'
+  const isSuspicious = suspiciousPatterns.some(pattern => pattern.test(userAgent))
+
+  // Rate limiting for API routes and suspicious requests
+  if (pathname.startsWith('/api/') || isSuspicious) {
+    const now = Date.now()
+    const rateLimitKey = `${ip}:${pathname}`
+
+    // Clean up expired entries occasionally
+    if (Math.random() < 0.01) { // 1% chance to cleanup
+      for (const [key, data] of rateLimiting.entries()) {
+        if (data.resetTime < now) {
+          rateLimiting.delete(key)
+        }
+      }
+    }
+
+    const userLimit = rateLimiting.get(rateLimitKey)
+    const isBlocked = userLimit && now < userLimit.resetTime
+
+    if (isBlocked) {
+      // Return rate limit exceeded response
+      return new NextResponse(
+        JSON.stringify({
+          error: 'Too many requests',
+          message: isSuspicious
+            ? 'Suspicious activity detected. Access temporarily blocked.'
+            : 'Rate limit exceeded. Please try again later.',
+          retryAfter: Math.ceil((userLimit!.resetTime - now) / 1000)
+        }),
+        {
+          status: 429,
+          headers: {
+            'Content-Type': 'application/json',
+            'Retry-After': Math.ceil((userLimit!.resetTime - now) / 1000).toString(),
+            'X-RateLimit-Limit': RATE_LIMIT_REQUESTS.toString(),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': userLimit!.resetTime.toString(),
+          },
+        }
       )
+    }
+
+    // Update rate limit counter
+    if (userLimit) {
+      userLimit.count++
+      if (userLimit.count > RATE_LIMIT_REQUESTS && userLimit.resetTime < now) {
+        // Reset counter and set block time
+        userLimit.count = 1
+        userLimit.resetTime = now + BLOCK_DURATION
+      }
+    } else {
+      rateLimiting.set(rateLimitKey, {
+        count: 1,
+        resetTime: now + RATE_LIMIT_WINDOW
+      })
+    }
+
+    // Add rate limiting headers to response
+    const response = NextResponse.next()
+    const currentLimit = rateLimiting.get(rateLimitKey)
+    if (currentLimit) {
+      const remaining = Math.max(0, RATE_LIMIT_REQUESTS - currentLimit.count)
+      response.headers.set('X-RateLimit-Limit', RATE_LIMIT_REQUESTS.toString())
+      response.headers.set('X-RateLimit-Remaining', remaining.toString())
+      response.headers.set('X-RateLimit-Reset', currentLimit.resetTime.toString())
     }
   }
 
-  // RSS and sitemap - cache but allow revalidation
-  if (pathname === '/sitemap.xml' || pathname === '/blog/rss') {
-    response.headers.set(
-      'Cache-Control',
-      'public, s-maxage=3600, stale-while-revalidate=7200, max-age=1800'
-    )
+  // Security headers for all requests
+  const response = NextResponse.next()
+
+  // Additional security headers
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  response.headers.set('X-Frame-Options', 'DENY')
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()')
+
+  // Prevent common attacks
+  if (pathname.startsWith('/admin')) {
+    response.headers.set('X-Frame-Options', 'DENY')
+    response.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;")
   }
 
-  // Add performance hints for Fly.io
-  response.headers.set('Server-Timing', `region;desc="${userRegion}"`)
+  // SEO improvements
+  if (pathname === '/' || pathname.startsWith('/blog')) {
+    response.headers.set('X-Robots-Tag', 'index, follow')
+  }
 
   return response
 }
 
-// Only run middleware on specific paths for performance
+// Configure middleware to run on specific paths
 export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (API routes)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
+     * - public folder
      */
-    '/((?!api|_next/static|_next/image|favicon.ico).*)',
+    '/((?!_next/static|_next/image|favicon.ico|public/).*)',
   ],
 }

@@ -11,7 +11,7 @@ interface SitemapUrl {
   priority?: number
 }
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     // Fetch all published posts for sitemap
     const postsResult = await payload.posts.findAllPublished({

@@ -260,20 +260,6 @@ async function withErrorHandling<T>(
   }
 }
 
-// Create default paginated response
-function createDefaultPaginatedResponse() {
-  return {
-    docs: [],
-    totalDocs: 0,
-    totalPages: 0,
-    page: 1,
-    limit: 10,
-    hasNextPage: false,
-    hasPrevPage: false,
-    pagingCounter: 1,
-  }
-}
-
 // Type-safe payload client for components with caching
 export const payload = {
   // Cache management
@@ -521,8 +507,11 @@ export const payload = {
     },
   },
 
-  // GraphQL client for optimized queries (future enhancement)
+  // GraphQL client with enhanced error handling and optimization
   graphql: new GraphQLClient(process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'),
+
+  // Use GraphQL queries for optimized data fetching
+  useGraphQL: true,
 }
 
 // Export GraphQL queries and client for future use

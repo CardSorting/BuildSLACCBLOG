@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-import { useState } from 'react'
+import { ServiceWorker } from '@/components/service-worker'
 
 // Create QueryClient with optimized defaults
 function makeQueryClient() {
@@ -67,6 +67,7 @@ export function Providers({ children }: ProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ServiceWorker />
       {children}
       {process.env.NODE_ENV === 'development' && (
         <ReactQueryDevtools

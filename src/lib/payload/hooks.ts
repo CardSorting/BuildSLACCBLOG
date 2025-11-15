@@ -4,7 +4,14 @@ import { useQuery } from '@tanstack/react-query'
 import { payload } from './client'
 
 // Types for our hooks - using Payload's generated types for better type safety
-export type Content = any // Using any for RichText content as it's complex with lexical
+export type Content = {
+  root: {
+    type: string
+    children: unknown[]
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+} // RichText content structure
 
 export type Post = {
   id: string | number
@@ -67,7 +74,7 @@ type UsePostsReturn = {
   isLoading: boolean
   isFetching: boolean
   error: Error | null
-  refetch: () => Promise<any>
+  refetch: () => Promise<unknown>
 }
 
 type UsePostReturn = {
@@ -75,7 +82,7 @@ type UsePostReturn = {
   isLoading: boolean
   isFetching: boolean
   error: Error | null
-  refetch: () => Promise<any>
+  refetch: () => Promise<unknown>
 }
 
 type UseCategoriesReturn = {
@@ -83,7 +90,7 @@ type UseCategoriesReturn = {
   isLoading: boolean
   isFetching: boolean
   error: Error | null
-  refetch: () => Promise<any>
+  refetch: () => Promise<unknown>
 }
 
 type UseTagsReturn = {
@@ -91,7 +98,7 @@ type UseTagsReturn = {
   isLoading: boolean
   isFetching: boolean
   error: Error | null
-  refetch: () => Promise<any>
+  refetch: () => Promise<unknown>
 }
 
 // Hook for fetching posts with React Query caching and optimization
@@ -109,35 +116,39 @@ export function usePosts(options: UsePostsOptions = {}): UsePostsReturn {
     queryKey: ['posts', { limit, page, category, tag, search }],
     queryFn: async (): Promise<PaginatedResponse<Post>> => {
       if (category) {
-        return payload.posts.findAllPublished({
+        const result = await payload.posts.findAllPublished({
           where: { categories: { in: [category] } },
           limit,
           page,
           depth: 1,
         })
+        return result as PaginatedResponse<Post>
       }
 
       if (tag) {
-        return payload.posts.findAllPublished({
+        const result = await payload.posts.findAllPublished({
           where: { tags: { in: [tag] } },
           limit,
           page,
           depth: 1,
         })
+        return result as PaginatedResponse<Post>
       }
 
       if (search) {
-        return payload.posts.search(search, limit)
+        const result = await payload.posts.search(search, limit)
+        return result as PaginatedResponse<Post>
       }
 
-      return payload.posts.findAllPublished({ limit, page, depth: 1 })
+      const result = await payload.posts.findAllPublished({ limit, page, depth: 1 })
+      return result as PaginatedResponse<Post>
     },
     enabled,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
   })
 
-  const data = query.data || {
+  const defaultEmptyResponse: PaginatedResponse<Post> = {
     docs: [],
     totalDocs: 0,
     totalPages: 0,
@@ -148,14 +159,16 @@ export function usePosts(options: UsePostsOptions = {}): UsePostsReturn {
     pagingCounter: 1,
   }
 
+  const data = query.data ?? defaultEmptyResponse
+
   return {
     posts: data.docs,
     totalDocs: data.totalDocs,
     totalPages: data.totalPages,
     page: data.page,
     limit: data.limit,
-    hasNextPage: data.hasNextPage ?? false,
-    hasPrevPage: data.hasPrevPage ?? false,
+    hasNextPage: data.hasNextPage,
+    hasPrevPage: data.hasPrevPage,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     error: query.error,
@@ -170,7 +183,7 @@ export function usePost(slug: string, enabled = true): UsePostReturn {
     queryFn: async (): Promise<Post | null> => {
       if (!slug) throw new Error('Slug is required')
 
-      const result = await payload.posts.findBySlug(slug, 3) // Full depth for individual posts
+      const result = (await payload.posts.findBySlug(slug, 3)) as PaginatedResponse<Post> // Full depth for individual posts
 
       return result.docs?.length > 0 ? result.docs[0] : null
     },
@@ -200,15 +213,16 @@ export function useCategories(): UseCategoriesReturn {
   const query = useQuery({
     queryKey: ['categories'],
     queryFn: async (): Promise<PaginatedResponse<Category>> => {
-      return payload.categories.find({
+      const result = await payload.categories.find({
         sort: 'name',
       })
+      return result as PaginatedResponse<Category>
     },
     staleTime: 30 * 60 * 1000, // 30 minutes (categories change less frequently)
     gcTime: 60 * 60 * 1000, // 1 hour
   })
 
-  const data = query.data || {
+  const defaultEmptyResponse: PaginatedResponse<Category> = {
     docs: [],
     totalDocs: 0,
     totalPages: 0,
@@ -218,6 +232,8 @@ export function useCategories(): UseCategoriesReturn {
     hasPrevPage: false,
     pagingCounter: 1,
   }
+
+  const data = query.data ?? defaultEmptyResponse
 
   return {
     categories: data.docs,
@@ -233,15 +249,16 @@ export function useTags(): UseTagsReturn {
   const query = useQuery({
     queryKey: ['tags'],
     queryFn: async (): Promise<PaginatedResponse<Tag>> => {
-      return payload.tags.find({
+      const result = await payload.tags.find({
         sort: 'name',
       })
+      return result as PaginatedResponse<Tag>
     },
     staleTime: 30 * 60 * 1000, // 30 minutes (tags change less frequently)
     gcTime: 60 * 60 * 1000, // 1 hour
   })
 
-  const data = query.data || {
+  const defaultEmptyResponse: PaginatedResponse<Tag> = {
     docs: [],
     totalDocs: 0,
     totalPages: 0,
@@ -251,6 +268,8 @@ export function useTags(): UseTagsReturn {
     hasPrevPage: false,
     pagingCounter: 1,
   }
+
+  const data = query.data ?? defaultEmptyResponse
 
   return {
     tags: data.docs,
@@ -271,11 +290,39 @@ export function useRelatedPosts(currentPostId: string, categories: string[] = []
       }
 
       const result = await payload.posts.findRelated(currentPostId, categories, tags, limit)
-      return result.docs || []
+      if (result && typeof result === 'object' && 'docs' in result && result.docs) {
+        return (result as { docs: Post[] }).docs
+      }
+      return []
     },
     enabled: !!currentPostId && (categories.length > 0 || tags.length > 0),
     staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes
+  })
+}
+
+// Enhanced GraphQL hook for optimized queries (disabled until GraphQL types are properly implemented)
+
+// Health check hook for CMS connectivity
+export function useCMSHealth() {
+  return useQuery({
+    queryKey: ['cms-health'],
+    queryFn: async (): Promise<{ status: 'healthy' | 'degraded' | 'unhealthy'; message: string }> => {
+      try {
+        // Quick health check by fetching a single post
+        await payload.posts.findAllPublished({ limit: 1 })
+        return { status: 'healthy', message: 'CMS is responding normally' }
+      } catch (error) {
+        console.warn('CMS health check failed:', error)
+        return {
+          status: 'degraded',
+          message: error instanceof Error ? error.message : 'CMS connection issue'
+        }
+      }
+    },
+    staleTime: 60 * 1000, // 1 minute
+    gcTime: 5 * 60 * 1000, // 5 minutes
+    retry: false, // No retry for health checks
   })
 }
 
@@ -285,7 +332,7 @@ export function usePostById(id: string | number, enabled = true) {
     queryKey: ['post-by-id', id],
     queryFn: async (): Promise<Post | null> => {
       const result = await payload.posts.findByID(id, {}, false)
-      return result || null
+      return result ? result as Post : null
     },
     enabled: enabled && !!id,
     staleTime: 5 * 60 * 1000, // 5 minutes

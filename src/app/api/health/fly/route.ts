@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { payload } from '@/lib/payload/client'
 
 // Fly.io Enhanced Health Check with Global Performance Metrics
-export async function GET(request: NextRequest) {
+// Note: request parameter not used in health check
+export async function GET() {
   const startTime = Date.now()
 
   try {
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
     // Test database connectivity with timing
     const databaseStart = Date.now()
     try {
-      const dbTest = await payload.posts.find({ limit: 1, depth: 0 })
+      await payload.posts.find({ limit: 1, depth: 0 })
       healthData.performance.databaseLatency = Date.now() - databaseStart
       healthData.services.database = 'healthy'
       healthData.services.payload = 'healthy'
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
 
     // Check cache health
     try {
-      const cacheTest = payload.cache
+      payload.cache // Access cache to check if it's working
       healthData.services.cache = 'healthy'
     } catch (error) {
       healthData.services.cache = 'unhealthy'
@@ -122,7 +123,7 @@ export async function GET(request: NextRequest) {
 }
 
 // Lightweight OPTIONS handler for Fly.io CORS
-export async function OPTIONS(request: NextRequest) {
+export async function OPTIONS() {
   return new NextResponse(null, {
     status: 200,
     headers: {

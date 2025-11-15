@@ -1,20 +1,65 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 
-// Enhanced revalidation with Payload webhook integration
+// Enhanced revalidation with secure Payload webhook integration
 export async function POST(request: NextRequest) {
   try {
-    // Verify the request is from a trusted source (Payload webhook)
+    // Enhanced webhook verification using HMAC-SHA256
     const authHeader = request.headers.get('authorization')
     const payloadSecret = process.env.PAYLOAD_SECRET
+    const webhookSecret = process.env.WEBHOOK_SECRET || 'fallback-webhook-secret'
 
-    // Basic authentication check - in production, use webhook secrets
-    if (!authHeader || authHeader !== `Bearer ${payloadSecret}`) {
+    // Verify webhook signature if present, fallback to token-based auth
+    const signature = request.headers.get('x-payload-signature-256')
+    let isValidAuth = false
+
+    if (signature && payloadSecret) {
+      // Clone the request to read the body without consuming it
+      const clonedRequest = request.clone()
+      const body = await clonedRequest.text()
+
+      const { createHmac } = await import('crypto')
+      const hmac = createHmac('sha256', payloadSecret)
+      hmac.update(body)
+      const expectedSignature = `sha256=${hmac.digest('hex')}`
+
+      isValidAuth = signature === expectedSignature
+    }
+
+    // Fallback to Bearer token authentication for backward compatibility
+    if (!isValidAuth && authHeader) {
+      const token = authHeader.replace('Bearer ', '')
+      isValidAuth = token === payloadSecret || token === webhookSecret
+    }
+
+    if (!isValidAuth) {
       return NextResponse.json(
-        { error: 'Unauthorized' },
+        { error: 'Unauthorized - Invalid webhook signature or token' },
         { status: 401 }
       )
     }
+
+    // Rate limiting for webhook endpoints
+    const clientIP = request.headers.get('x-forwarded-for') ||
+                    request.headers.get('x-real-ip') ||
+                    'unknown'
+
+    // Simple in-memory rate limiting (use Redis in production)
+    const now = Date.now()
+    const key = `webhook:${clientIP}`
+    const globalState = global as { webhookRateLimit?: Record<string, number> }
+    const rateLimit = globalState.webhookRateLimit || {}
+    const lastCall = rateLimit[key]
+
+    if (lastCall && (now - lastCall) < 1000) { // 1 request per second
+      return NextResponse.json(
+        { error: 'Rate limit exceeded' },
+        { status: 429 }
+      )
+    }
+
+    rateLimit[key] = now
+    globalState.webhookRateLimit = rateLimit
 
     const body = await request.json()
     const { paths, collections, docs } = body

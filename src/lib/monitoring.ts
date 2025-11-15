@@ -1,8 +1,107 @@
-// Initialize basic error tracking (can be extended with Sentry later)
+// Initialize enhanced monitoring for Payload CMS integration
 export function initMonitoring() {
   // Log initialization in production
   if (process.env.NODE_ENV === 'production') {
-    console.log('[MONITORING] Enterprise monitoring initialized');
+    console.log('[MONITORING] Payload CMS monitoring initialized');
+  }
+}
+
+// Enhanced CMS performance monitoring
+export class CMSMonitor {
+  private static metrics = new Map<string, {
+    operation: string
+    totalCalls: number
+    totalDuration: number
+    successfulCalls: number
+    failedCalls: number
+    averageDuration: number
+    lastCall: Date | null
+  }>()
+
+  static trackOperation(operation: string, duration: number, success: boolean, context?: Record<string, unknown>) {
+    const key = `cms:${operation}`
+    const existing = this.metrics.get(key) || {
+      operation,
+      totalCalls: 0,
+      totalDuration: 0,
+      successfulCalls: 0,
+      failedCalls: 0,
+      averageDuration: 0,
+      lastCall: null,
+    }
+
+    existing.totalCalls++
+    existing.totalDuration += duration
+    existing.averageDuration = existing.totalDuration / existing.totalCalls
+    existing.lastCall = new Date()
+
+    if (success) {
+      existing.successfulCalls++
+    } else {
+      existing.failedCalls++
+
+      // Log CMS errors with enhanced context
+      Logger.error(`CMS operation failed: ${operation}`, undefined, {
+        operation,
+        duration,
+        context,
+        failureRate: (existing.failedCalls / existing.totalCalls) * 100,
+      })
+    }
+
+    this.metrics.set(key, existing)
+  }
+
+  static getMetrics() {
+    const result: Record<string, unknown> = {}
+
+    for (const [key, metric] of this.metrics) {
+      result[key] = {
+        ...metric,
+        successRate: metric.totalCalls > 0 ? (metric.successfulCalls / metric.totalCalls) * 100 : 0,
+        lastCall: metric.lastCall?.toISOString(),
+      }
+    }
+
+    return result
+  }
+}
+
+// Performance timing wrapper for CMS operations
+export async function measureCMSOperation<T>(
+  operation: string,
+  fn: () => Promise<T>,
+  context?: Record<string, unknown>
+): Promise<T> {
+  const startTime = performance.now()
+
+  try {
+    const result = await fn()
+    const duration = performance.now() - startTime
+
+    CMSMonitor.trackOperation(operation, duration, true, context)
+
+    // Log slow operations
+    if (duration > 1000) {
+      Logger.warn(`Slow CMS operation: ${operation}`, {
+        duration,
+        context,
+        operation,
+      })
+    }
+
+    return result
+  } catch (error) {
+    const duration = performance.now() - startTime
+
+    CMSMonitor.trackOperation(operation, duration, false, context)
+    Logger.error(`CMS operation error: ${operation}`, error as Error, {
+      operation,
+      duration,
+      context,
+    })
+
+    throw error
   }
 }
 

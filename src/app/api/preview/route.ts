@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { payload } from '@/lib/payload/client'
 
 // Preview mode configuration
 export async function POST(request: NextRequest) {

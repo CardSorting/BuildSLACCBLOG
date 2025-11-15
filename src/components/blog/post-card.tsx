@@ -8,7 +8,7 @@ type Post = {
   id: string
   title: string
   slug: string
-  excerpt: string
+  excerpt?: string
   publishedAt: string
   author: {
     name: string
@@ -31,12 +31,13 @@ type Post = {
   }
 }
 
-interface RichTextBlock {
+export interface RichTextBlock {
   type: string
   children?: Array<{
     text: string
     bold?: boolean
     italic?: boolean
+    [key: string]: unknown
   }>
 }
 
@@ -57,7 +58,7 @@ export function PostCard({ post, className = '' }: PostCardProps) {
   const getReadingTime = () => {
     // Simple reading time calculation (roughly 200 words per minute)
     if (post.meta?.readingTime) return post.meta.readingTime
-    return Math.ceil(post.excerpt.split(' ').length / 200) + Math.ceil((post.content?.toString().length || 0) / 1000)
+    return Math.ceil((post.excerpt?.split(' ').length || 0) / 200) + Math.ceil((post.content?.toString().length || 0) / 1000)
   }
 
   return (
@@ -102,9 +103,11 @@ export function PostCard({ post, className = '' }: PostCardProps) {
         </h2>
 
         {/* Excerpt */}
-        <p className="text-gray-600 dark:text-gray-300 mb-4 line-clamp-3">
-          {post.excerpt}
-        </p>
+        {post.excerpt && (
+          <p className="text-gray-600 dark:text-gray-300 mb-4 line-clamp-3">
+            {post.excerpt}
+          </p>
+        )}
 
         {/* Meta information */}
         <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
