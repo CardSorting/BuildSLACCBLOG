@@ -1,8 +1,7 @@
-import { webpackBundler } from '@payloadcms/bundler-webpack';
+import { buildConfig } from 'payload'
 import { postgresAdapter } from '@payloadcms/db-postgres';
 import { lexicalEditor } from '@payloadcms/richtext-lexical';
 import path from 'path';
-import { buildConfig } from '../types/payload';
 import { fileURLToPath } from 'url';
 
 const filename = fileURLToPath(import.meta.url);
@@ -65,16 +64,6 @@ export default buildConfig({
   admin: {
     user: 'users',
     disable: process.env.DISABLE_ADMIN === 'true',
-    bundler: webpackBundler(),
-    meta: {
-      titleSuffix: '- Blog Admin',
-      favicon: '/favicon.ico',
-      ogImage: '/thumbnail.jpg',
-    },
-    // Explicitly set the admin route
-    routes: {
-      admin: adminRoute,
-    },
   },
   editor: lexicalEditor({}),
   collections: [
@@ -114,9 +103,5 @@ export default buildConfig({
     // Allow the Fly.io domain
     'https://buildslacc-blog.fly.dev',
   ].filter(Boolean),
-  // Increase rate limiting for admin routes
-  rateLimit: {
-    window: 15 * 60 * 1000, // 15 minutes
-    max: isProduction ? 1000 : 5000, // limit each IP to 1000 requests per windowMs in production
-  },
+
 });
