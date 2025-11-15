@@ -71,7 +71,7 @@ COPY --from=builder --chown=nonroot:nonroot /app/.next/static ./.next/static
 COPY --from=builder --chown=nonroot:nonroot /app/public ./public
 
 # Copy only necessary scripts and config
-COPY --from=builder --chown=nonroot:nonroot /app/scripts/migrate.sh ./scripts/migrate.sh
+COPY --from=builder --chown=nonroot:nonroot /app/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=builder --chown=nonroot:nonroot /app/prisma/schema.prisma ./prisma/schema.prisma
 
 # Environment variables optimized for production
@@ -86,7 +86,7 @@ ENV PORT=3000 \
 EXPOSE 3000
 
 # Start directly with Node.js (distroless images don't have dumb-init)
-CMD ["node", "--max-old-space-size=256", "server.js"]
+CMD ["server.js"]
 
 # Labels for container management
 LABEL org.opencontainers.image.title="BuildSLACC Blog" \

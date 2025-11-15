@@ -26,7 +26,9 @@ kill_timeout = "15s"
 [deploy]
   # Run Prisma migrations via a Node script that works in the distroless
   # Node runtime image.
-  release_command = "node ./scripts/migrate.mjs"
+  # The image entrypoint is already `node`, so we only pass the script path
+  # here. Fly will effectively run: `node ./scripts/migrate.mjs`.
+  release_command = "./scripts/migrate.mjs"
   strategy = "immediate"
   # Optimized deployment timeouts based on build performance improvements
   wait_timeout = "60s"
@@ -48,8 +50,6 @@ kill_timeout = "15s"
   ENABLE_SOURCE_MAPS = "false"
   TURBOPACK_FORCE = "false"
   NEXT_SKIP_ENV_VALIDATION = "true"
-  # Database connection optimization
-  DATABASE_URL = "your-database-url" # Set via fly secrets
 
 [http_service]
   internal_port = 3000
