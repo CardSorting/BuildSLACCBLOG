@@ -16,6 +16,7 @@ import { Pages } from './collections/Pages';
 
 // Determine environment
 const isProduction = process.env.NODE_ENV === 'production';
+const isFlyIo = process.env.FLY_APP_NAME && process.env.FLY_REGION;
 
 // Parse allowed origins from environment for CORS/CSRF
 const allowedOriginsFromEnv = (process.env.ALLOWED_ORIGINS || '')
@@ -23,31 +24,34 @@ const allowedOriginsFromEnv = (process.env.ALLOWED_ORIGINS || '')
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-// Enhanced database configuration for enterprise scale
+// Fly.io optimized database configuration for global edge performance
 const databaseConfig = {
   pool: {
     connectionString: process.env.DATABASE_URL,
-    // Connection pooling optimized for production
-    max: isProduction ? 20 : 5, // Maximum connections in pool
-    min: 2, // Minimum connections to maintain
-    idleTimeoutMillis: 30000, // Close idle connections after 30s
-    connectionTimeoutMillis: 2000, // Connect timeout
-    acquireTimeoutMillis: 60000, // Acquire timeout
-    // SSL configuration for production security
+    // Fly.io optimized connection pooling based on VM resources and global replication
+    max: isFlyIo ? 15 : (isProduction ? 20 : 5), // Optimized for Fly.io VM limits
+    min: isFlyIo ? 1 : 2, // Conservative for Fly.io cold starts
+    idleTimeoutMillis: isFlyIo ? 45000 : 30000, // Longer timeout for edge network
+    connectionTimeoutMillis: isFlyIo ? 3000 : 2000, // Slightly longer for global routing
+    acquireTimeoutMillis: isFlyIo ? 45000 : 60000, // Optimized for Fly.io networking
+    // SSL configuration enhanced for Fly.io security
     ssl: isProduction ? { rejectUnauthorized: true } : false,
-    // Connection retry configuration
+    // Fly.io optimized retry configuration for global network
     retry: {
-      min: 100,
-      max: 10000,
-      retries: 3,
+      min: 200,
+      max: 15000,
+      retries: 5, // More retries for global network reliability
     },
+    // Fly.io specific connection settings
+    keepAlive: isFlyIo ? true : false,
+    keepAliveInitialDelayMillis: isFlyIo ? 30000 : 0,
   },
-  // Migration configuration
+  // Migration configuration optimized for Fly.io deployments
   migrationDir: path.resolve(dirname, '../../prisma/migrations'),
   // Enable prepared statements for performance
   preparedStatements: true,
-  // Log slow queries in production
-  log: isProduction ? ['error', 'warn'] : ['query', 'error', 'warn'],
+  // Fly.io optimized logging - reduced for edge performance
+  log: isFlyIo ? ['error'] : (isProduction ? ['error', 'warn'] : ['query', 'error', 'warn']),
 };
 
 // Default admin route

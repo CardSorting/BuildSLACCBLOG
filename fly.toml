@@ -1,5 +1,8 @@
+# World-Class Blog Optimization for Fly.io Global Edge Network
 app = "buildslacc-blog"
 primary_region = "ord"
+# Global deployment across Fly.io regions for optimal performance
+regions = ["ord", "cdg", "hkg", "syd", "gru", "lax", "iad"]
 kill_signal = "SIGTERM"
 kill_timeout = "15s"
 
@@ -54,36 +57,52 @@ kill_timeout = "15s"
 [http_service]
   internal_port = 3000
   processes = ["app"]
-  auto_stop_machines = true
+  # Blog-optimized scaling: high availability with cost efficiency
+  auto_stop_machines = "suspend"
   auto_start_machines = true
-  min_machines_running = 1
-  max_machines_running = 3
-  # Optimized scaling for performance - reduce scale for faster builds
+  min_machines_running = 1 # Keep 1 machine always running for blog consistency
+  max_machines_running = 10 # Scale up for traffic spikes
+  # Concurrency optimized for blog workload (mix of static and dynamic content)
+  concurrency = { type = "requests", soft_limit = 100, hard_limit = 200 }
   force_https = true
 
-  # Aggressive health checks optimized for our fast deployments
+  # Primary health check - fast and frequent for blog availability
   [[http_service.checks]]
-    grace_period = "3s"
-    interval = "20s"
+    grace_period = "5s"
+    interval = "15s"
     method = "GET"
-    timeout = "2s"
+    timeout = "3s"
     path = "/api/health/live"
     headers = { "X-Health-Check" = "true", "Cache-Control" = "no-cache" }
 
     [http_service.checks.restart_policy]
       max_retries = 5
-      delay = "3s"
-      window = "15s"
+      delay = "4s"
+      window = "20s"
 
-  # Additional performance health check
+  # Fly.io enhanced health check - monitors performance across regions
   [[http_service.checks]]
-    grace_period = "3s"
-    interval = "60s"
+    grace_period = "5s"
+    interval = "45s"
     method = "GET"
-    timeout = "5s"
+    timeout = "8s"
+    path = "/api/health/fly"
+    headers = { "X-Health-Check" = "true", "X-Fly-Monitoring" = "true" }
+
+    [http_service.checks.restart_policy]
+      max_retries = 3
+      delay = "5s"
+      window = "2m"
+
+  # Full application health check - less frequent but comprehensive
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "120s"
+    method = "GET"
+    timeout = "10s"
     path = "/api/health"
-    headers = { "X-Health-Check" = "true" }
-    # Less frequent but ensures full system health
+    headers = { "X-Health-Check" = "true", "X-Full-Check" = "true" }
+    # Comprehensive check ensures database and cache health
 
   # HTTP/2 and performance optimizations
   [[http_service.ports]]
