@@ -24,7 +24,9 @@ kill_timeout = "15s"
     TARGETPLATFORM = "linux/amd64"
 
 [deploy]
-  release_command = "./scripts/migrate.sh"
+  # Run Prisma migrations via a Node script that works in the distroless
+  # Node runtime image.
+  release_command = "node ./scripts/migrate.mjs"
   strategy = "immediate"
   # Optimized deployment timeouts based on build performance improvements
   wait_timeout = "60s"

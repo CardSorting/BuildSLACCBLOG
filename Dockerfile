@@ -1,17 +1,16 @@
 # Optimized multi-stage build for Next.js + Payload CMS on Fly.io
 # Dramatically reduced image size using standalone build and minimal copying
 
-# 1. Minimal base image
-FROM node:20-alpine AS base
+# 1. Minimal base image (Debian for prebuilt native modules like sharp)
+FROM node:20-bookworm-slim AS base
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Install only essential runtime packages (no security bloat)
-RUN apk add --no-cache libc6-compat dumb-init && \
+# Install only essential runtime packages
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends dumb-init python3 ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
     corepack enable && corepack prepare pnpm@9 --activate
-
-# Create non-root user early
-RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001 -G nodejs
 
 # 2. Dependencies installation stage
 FROM base AS deps
@@ -20,23 +19,27 @@ WORKDIR /app
 # Copy package files for dependency installation
 COPY package.json pnpm-lock.yaml ./
 
-# Install only production dependencies with frozen lockfile for consistency
+# Install all dependencies (dev + prod) once; reuse in later stages
+# Override NODE_ENV so devDependencies (e.g. tailwindcss) are installed for build
+ENV NODE_ENV=development
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm \
-    pnpm install --prod --frozen-lockfile && \
-    pnpm store prune
+    pnpm install --frozen-lockfile
 
 # 3. Build stage - optimized for standalone output
 FROM base AS builder
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Install build dependencies only (no dev dependencies in final image)
-RUN apk add --no-cache git
+# Install build dependencies only (no extra build tools in final image)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git build-essential && \
+    rm -rf /var/lib/apt/lists/*
 
-# Copy packages and install all dependencies (including dev deps for build)
+# Reuse dependencies installed in deps stage to avoid duplicate installs
+COPY --from=deps /app/node_modules ./node_modules
+
+# Copy package files and source code for build
 COPY package.json pnpm-lock.yaml ./
-RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm \
-    pnpm install --frozen-lockfile
 
 # Copy source code
 COPY . .
@@ -50,8 +53,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm \
     --mount=type=cache,id=next,target=/app/.next/cache \
     pnpm build && \
-    # Keep only the standalone build output
-    rm -rf .next/cache && \
+    # Remove node_modules after build to keep image small; .next/cache is not copied into final image
     rm -rf node_modules
 
 # 4. Production runtime stage - ultra-minimal distroless for Fly.io

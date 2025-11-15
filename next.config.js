@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Enable standalone output so Docker can copy from .next/standalone
+  output: 'standalone',
+
   images: {
     remotePatterns: [
       {
